@@ -24,22 +24,22 @@ A TypeScript CLI for privacy-focused ERC-20 token distribution on BSC or any EVM
 ### High-level Architecture
 
 ```mermaid
-flowchart LR
-  CLI[CLI (commander)] --> CFG[Config + Zod]
-  CFG --> WM[WalletManager]
-  CFG --> TK[TokenAdapter (ethers)]
-  CLI --> PL[DistributionPlanner]
-  PL --> WM
-  PL --> TK
-  PL -- plan.json + preview.csv --> Files
-  CLI --> EX[PlanExecutor]
-  EX --> WM
-  EX --> TK
-  TK --> RPC[(EVM RPC)]
-  EX -- receipts.jsonl --> Files
-  CLI --> Faucet[BnbFaucet]
-  Faucet --> WM
-  Faucet --> RPC
+graph LR;
+  CLI[CLI commander] --> CFG[Config + Zod];
+  CFG --> WM[WalletManager];
+  CFG --> TK[TokenAdapter ethers];
+  CLI --> PL[DistributionPlanner];
+  PL --> WM;
+  PL --> TK;
+  PL -- plan.json + preview.csv --> Files;
+  CLI --> EX[PlanExecutor];
+  EX --> WM;
+  EX --> TK;
+  TK --> RPC[EVM RPC];
+  EX -- receipts.jsonl --> Files;
+  CLI --> Faucet[BnbFaucet];
+  Faucet --> WM;
+  Faucet --> RPC;
 ```
 
 ### Technologies
@@ -100,21 +100,21 @@ foundryup
 
 ### Dependency Tree (logical)
 ```mermaid
-flowchart TD
-  A[CLI] --> B[Config]
-  A --> C[WalletManager]
-  A --> D[TokenAdapter]
-  A --> E[DistributionPlanner]
-  A --> F[PlanExecutor]
-  A --> G[BnbFaucet]
-  E --> C
-  E --> D
-  F --> C
-  F --> D
-  D --> H[EVM RPC]
-  E --> I[Dirichlet + clamp]
-  F --> J[Receipts]
-  E --> K[Plan + Preview CSV]
+graph TD;
+  A[CLI] --> B[Config];
+  A --> C[WalletManager];
+  A --> D[TokenAdapter];
+  A --> E[DistributionPlanner];
+  A --> F[PlanExecutor];
+  A --> G[BnbFaucet];
+  E --> C;
+  E --> D;
+  F --> C;
+  F --> D;
+  D --> H[EVM RPC];
+  E --> I[Dirichlet + clamp];
+  F --> J[Receipts];
+  E --> K[Plan + Preview CSV];
 ```
 
 ---
@@ -157,15 +157,15 @@ HD_PATH=m/44'/60'/0'/0/
 
 ### Configuration Flow
 ```mermaid
-flowchart LR
-  Env[.env] --> Zod[ConfigSchema (zod)]
-  Zod --> CFG[Config object]
-  CFG --> CLI
-  CFG --> Planner
-  CFG --> Executor
-  CFG --> Faucet
-  CFG --> WalletManager
-  CFG --> TokenAdapter
+graph LR;
+  Env[.env] --> Zod[ConfigSchema zod];
+  Zod --> CFG[Config object];
+  CFG --> CLI;
+  CFG --> Planner;
+  CFG --> Executor;
+  CFG --> Faucet;
+  CFG --> WalletManager;
+  CFG --> TokenAdapter;
 ```
 
 - Override defaults: set env vars in `.env` or export as shell envs before running `tok-fanout`.
@@ -258,16 +258,16 @@ sequenceDiagram
 
 - Derive
 ```mermaid
-flowchart LR
-  MN[Mnemonic] --> WM[WalletManager]
-  WM --> CSV[addresses.csv]
+graph LR;
+  MN[Mnemonic] --> WM[WalletManager];
+  WM --> CSV[addresses.csv];
 ```
 
 - Fund BNB
 ```mermaid
-flowchart LR
-  Source[Source Wallet] --> Faucet[BnbFaucet]
-  Faucet --> Derived[Derived Wallets]
+graph LR;
+  Source[Source Wallet] --> Faucet[BnbFaucet];
+  Faucet --> Derived[Derived Wallets];
 ```
 
 ---
@@ -299,16 +299,16 @@ tok-fanout dry-run --plan ./out/plan.json
 
 ### Decision Tree
 ```mermaid
-flowchart TD
-  A[Error occurs] --> B{Config error?}
-  B -- Yes --> C[Check .env, run again]
-  B -- No --> D{Insufficient token?}
-  D -- Yes --> E[Fund source wallet]
-  D -- No --> F{Gas estimation fails?}
-  F -- Yes --> G[Increase gas-multiplier or retry later]
-  F -- No --> H{Network down?}
-  H -- Yes --> I[Wait and retry]
-  H -- No --> J[Open issue with logs]
+graph TD;
+  A[Error occurs] --> B{Config error?};
+  B -- Yes --> C[Check .env, run again];
+  B -- No --> D{Insufficient token?};
+  D -- Yes --> E[Fund source wallet];
+  D -- No --> F{Gas estimation fails?};
+  F -- Yes --> G[Increase gas-multiplier or retry later];
+  F -- No --> H[Network down?];
+  H -- Yes --> I[Wait and retry];
+  H -- No --> J[Open issue with logs];
 ```
 
 ---
@@ -344,13 +344,13 @@ npm run dev
 
 ### Contribution Process
 ```mermaid
-flowchart LR
-  Dev[Developer] --> Fork
-  Fork --> Feature[Feature Branch]
-  Feature --> PR[Pull Request]
-  PR --> Review
-  Review --> Merge
-  Merge --> Release
+graph LR;
+  Dev[Developer] --> Fork;
+  Fork --> Feature[Feature Branch];
+  Feature --> PR[Pull Request];
+  PR --> Review;
+  Review --> Merge;
+  Merge --> Release;
 ```
 
 ---
