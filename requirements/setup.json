@@ -1,0 +1,355 @@
+{
+  "name": "$TOK Fan-out Distributor",
+  "version": "1.1.0",
+  "intent": "Generate a TypeScript CLI (Node 20+, ethers v6) that distributes an ERC-20 ($TOK) from one mnemonic-derived wallet to many child wallets on BSC with organic-looking patterns.",
+  "why_now": "Reduce salience on holder graphs (e.g., Dexscreener bubble map) while keeping ops simple (single mnemonic).",
+  "chain": {
+    "network": "BSC mainnet",
+    "rpc_env": "RPC_URL",
+    "token_address": "0xb20c3c3f44b2af0ee93ab5ebddb32acca0fe04a2",
+    "abi_erc20_minimal": [
+      {"inputs":[],"stateMutability":"nonpayable","type":"constructor"},
+      {"anonymous":false,"inputs":[{"indexed":true,"internalType":"address","name":"owner","type":"address"},{"indexed":true,"internalType":"address","name":"spender","type":"address"},{"indexed":false,"internalType":"uint256","name":"value","type":"uint256"}],"name":"Approval","type":"event"},
+      {"anonymous":false,"inputs":[{"indexed":true,"internalType":"address","name":"from","type":"address"},{"indexed":true,"internalType":"address","name":"to","type":"address"},{"indexed":false,"internalType":"uint256","name":"value","type":"uint256"}],"name":"Transfer","type":"event"},
+      {"inputs":[{"internalType":"address","name":"owner","type":"address"},{"internalType":"address","name":"spender","type":"address"}],"name":"allowance","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+      {"inputs":[{"internalType":"address","name":"spender","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"}],"name":"approve","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"nonpayable","type":"function"},
+      {"inputs":[{"internalType":"address","name":"account","type":"address"}],"name":"balanceOf","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+      {"inputs":[],"name":"decimals","outputs":[{"internalType":"uint8","name":"","type":"uint8"}],"stateMutability":"view","type":"function"},
+      {"inputs":[{"internalType":"address","name":"spender","type":"address"},{"internalType":"uint256","name":"subtractedValue","type":"uint256"}],"name":"decreaseAllowance","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"nonpayable","type":"function"},
+      {"inputs":[{"internalType":"address","name":"spender","type":"address"},{"internalType":"uint256","name":"addedValue","type":"uint256"}],"name":"increaseAllowance","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"nonpayable","type":"function"},
+      {"inputs":[],"name":"name","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"},
+      {"inputs":[],"name":"symbol","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"},
+      {"inputs":[],"name":"totalSupply","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+      {"inputs":[{"internalType":"address","name":"recipient","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"}],"name":"transfer","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"nonpayable","type":"function"},
+      {"inputs":[{"internalType":"address","name":"sender"},{"internalType":"address","name":"recipient"},{"internalType":"uint256","name":"amount"}],"name":"transferFrom","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"nonpayable","type":"function"}
+    ]
+  },
+  "tech_stack": {
+    "language": "TypeScript",
+    "node": ">=20",
+    "packages": ["ethers@^6", "commander", "dotenv", "zod", "pino", "pino-pretty", "csv-writer", "seedrandom"]
+  },
+  "project_layout": {
+    "bin": ["src/cli.ts"],
+    "modules": ["src/planner", "src/wallets", "src/token", "src/executor", "src/utils", "src/config", "src/types"],
+    "out_dir": "out"
+  },
+  "configuration": {
+    "env_required": [
+      "RPC_URL",
+      "MNEMONIC"
+    ],
+    "env_optional": [
+      "TOKEN_ADDRESS",
+      "HD_PATH",
+      "DERIVE_START",
+      "DERIVE_COUNT",
+      "INTERMEDIATES",
+      "FINAL_COUNT",
+      "HOPC_PROB",
+      "MIN_PCT",
+      "MAX_PCT",
+      "RESERVE_PCT",
+      "MIN_DELAY_SEC",
+      "MAX_DELAY_SEC",
+      "GAS_PRICE_JITTER_PCT"
+    ],
+    "defaults": {
+      "TOKEN_ADDRESS": "0xb20c3c3f44b2af0ee93ab5ebddb32acca0fe04a2",
+      "HD_PATH": "m/44'/60'/0'/0/",
+      "DERIVE_START": 0,
+      "DERIVE_COUNT": 60,
+      "INTERMEDIATES": 4,
+      "FINAL_COUNT": 40,
+      "HOPC_PROB": 0.10,
+      "MIN_PCT": 0.005,
+      "MAX_PCT": 0.03,
+      "RESERVE_PCT": 0.005,
+      "MIN_DELAY_SEC": 30,
+      "MAX_DELAY_SEC": 300,
+      "GAS_PRICE_JITTER_PCT": 0.15
+    },
+    "zod_schema": "Create a Zod schema that validates the above and computes derived constraints (MIN_PCT*FINAL_COUNT <= 1-RESERVE_PCT; MAX_PCT >= MIN_PCT; FINAL_COUNT >= INTERMEDIATES+1)."
+  },
+  "cli": {
+    "name": "tok-fanout",
+    "commands": [
+      {"cmd": "derive", "desc": "Derive N child addresses from mnemonic", "flags": {"--count": "number", "--start": "number", "--path": "string", "--out": "string"}},
+      {"cmd": "plan", "desc": "Generate distribution plan", "flags": {"--total": "string|number", "--final-count": "number", "--intermediates": "number", "--hopC": "number", "--seed": "string", "--min-perc": "number", "--max-perc": "number", "--reserve-perc": "number", "--out": "string"}},
+      {"cmd": "dry-run", "desc": "Write plan files only", "flags": {"--plan": "string(optional)", "--out": "string"}},
+      {"cmd": "execute", "desc": "Execute plan on-chain", "flags": {"--plan": "string", "--burst": "boolean", "--gas-multiplier": "number"}},
+      {"cmd": "fund-bnb", "desc": "Optional: top up child wallets with BNB for selling ops", "flags": {"--per": "string|number", "--to-index-range": "string", "--from-index": "number"}}
+    ],
+    "global_flags": ["--rpc", "--token", "--mnemonic", "--path", "--min-delay", "--max-delay", "--seed", "--gas-multiplier", "--burst"]
+  },
+  "privacy_strategy": {
+    "hd_pool": {"path": "m/44'/60'/0'/0/i", "derive_start": 0, "derive_count": 60, "export_csv": true},
+    "topology": {
+      "hopA": "source -> k intermediates (3–5 default 4)",
+      "hopB": "each intermediate -> random subset of finals",
+      "hopC": "optional extra peel for ~10% of flows"
+    },
+    "amount_shaping": {
+      "distribution": "Dirichlet (primary) with normal-ish clamp",
+      "caps": {"min_pct": 0.005, "max_pct": 0.03},
+      "dust_outputs": "include a few ~0.1x MIN_PCT",
+      "reserve": "leave RESERVE_PCT at source"
+    },
+    "timing_gas": {
+      "delays": "Poisson/uniform between MIN_DELAY_SEC..MAX_DELAY_SEC",
+      "gas_price_jitter_pct": 0.15,
+      "burst": "reduces delays and jitter"
+    },
+    "notes": [
+      "Recipients do not need BNB to receive tokens.",
+      "If later selling is planned, support a tiny-BNB faucet step."
+    ]
+  },
+  "safety_compliance": {
+    "banner": "For privacy/opsec of legitimate token grants only. Do not use for illicit activity.",
+    "dry_run": true,
+    "never_overdraw": "read on-chain balance & decimals; subtract reserve; fail if insufficient",
+    "retries": "exponential backoff; skip failing step and continue; summarize",
+    "allow_block_lists": true,
+    "tagging": "logs-only; never on-chain memos"
+  },
+  "outputs": {
+    "files": [
+      "out/addresses.csv",
+      "out/plan.json",
+      "out/plan_preview.csv",
+      "out/logs/*.json",
+      "out/receipts.jsonl"
+    ],
+    "console": "human-readable plus JSON logging via pino"
+  },
+  "tasks": [
+    {
+      "id": "T0-bootstrap",
+      "title": "Scaffold project",
+      "steps": [
+        "Init tsconfig, eslint, prettier, npm/yarn scripts",
+        "Add commander CLI entry (src/cli.ts) and subcommands",
+        "Wire pino logger (pretty in dev)"
+      ],
+      "accept": [
+        "npm run build succeeds",
+        "tok-fanout --help shows commands"
+      ]
+    },
+    {
+      "id": "T1-config",
+      "title": "Config & schema",
+      "steps": [
+        "Implement dotenv load",
+        "Create zod schema in src/config/schema.ts",
+        "Export typed Config with defaults & derived checks"
+      ],
+      "accept": [
+        "Invalid env fails with clear error",
+        "Derived constraints enforced"
+      ]
+    },
+    {
+      "id": "T2-wallets",
+      "title": "HD wallets module",
+      "steps": [
+        "Implement derive via ethers.HDNodeWallet.fromPhrase",
+        "Return {index,address,privateKey?}",
+        "Write addresses.csv with index,address,label?"
+      ],
+      "accept": [
+        "tok-fanout derive --count 5 produces addresses.csv",
+        "Deterministic addresses for same mnemonic/path"
+      ]
+    },
+    {
+      "id": "T3-token",
+      "title": "Token adapter",
+      "steps": [
+        "Build ERC-20 contract wrapper with ethers.Contract",
+        "Expose decimals, balanceOf, transfer, estimateGas"
+      ],
+      "accept": [
+        "Decimals fetched matches chain",
+        "Balance check for source index works"
+      ]
+    },
+    {
+      "id": "T4-planner",
+      "title": "Distribution planner",
+      "steps": [
+        "Read source balance & decimals",
+        "Sample Dirichlet vector with seeded PRNG",
+        "Map amounts to intermediates and finals with min/max caps",
+        "Generate plan [{planId, stepId, fromIndex, toIndex, toAddress, amountWei, hop, delayMs}]",
+        "Emit plan.json + plan_preview.csv"
+      ],
+      "accept": [
+        "Given --seed S, plan.json is deterministic",
+        "Sum(amountWei)/decimals ≈ total - reserve within epsilon"
+      ]
+    },
+    {
+      "id": "T5-dry-run",
+      "title": "Dry-run & simulate",
+      "steps": [
+        "Implement --simulate: estimateGas/callStatic only",
+        "Validate allowance not needed (transfer only)"
+      ],
+      "accept": [
+        "tok-fanout dry-run writes plan.json without sending tx",
+        "Simulated gas succeeds for all steps"
+      ]
+    },
+    {
+      "id": "T6-executor",
+      "title": "Executor with delays & jitter",
+      "steps": [
+        "Iterate steps in order; await delayMs unless --burst",
+        "Estimate gas; apply gas price * (1±jitter)",
+        "Send tx; wait for receipt; handle retries/backoff",
+        "Write receipts.jsonl incrementally; idempotent via stepId"
+      ],
+      "accept": [
+        "Partial failures skipped and summarized",
+        "Re-running with same plan skips confirmed steps"
+      ]
+    },
+    {
+      "id": "T7-faucet",
+      "title": "Optional BNB faucet",
+      "steps": [
+        "Send tiny BNB from --from-index to range",
+        "Validate balance >= (count * per * 1.1)",
+        "CSV summary of funded indices"
+      ],
+      "accept": [
+        "fund-bnb completes & outputs CSV",
+        "Fails safely on insufficient BNB"
+      ]
+    },
+    {
+      "id": "T8-telemetry",
+      "title": "Logging & dashboard",
+      "steps": [
+        "Structured logs (level, ts, stepId, txHash)",
+        "CLI table to show balances of derived wallets"
+      ],
+      "accept": [
+        "Logs readable; JSON parsable",
+        "Balances table shows decimals-aware amounts"
+      ]
+    },
+    {
+      "id": "T9-docs",
+      "title": "README & risk notes",
+      "steps": [
+        "Usage examples for each command",
+        "Screenshots of plan/exec",
+        "Explicit limits: HD clustering risks, topology notes, ethics banner"
+      ],
+      "accept": [
+        "README complete; quickstart works",
+        "Risk/limitations clearly stated"
+      ]
+    }
+  ],
+  "pseudocode": {
+    "planner": [
+      "dec = await token.decimals()",
+      "srcBal = await token.balanceOf(srcAddr)",
+      "reserve = total * RESERVE_PCT",
+      "allocatable = min(srcBal_dec, total) - reserve",
+      "weights = dirichlet(seed, FINAL_COUNT)",
+      "amounts = clamp(weights * allocatable, MIN_PCT*total, MAX_PCT*total)",
+      "assign finals into groups under each intermediate",
+      "optionally reroute ~HOPC_PROB of finals via extra hop",
+      "for each hop create step with delayMs ~ U(MIN_DELAY, MAX_DELAY)"
+    ],
+    "executor": [
+      "for step in plan.steps:",
+      "  if alreadyConfirmed(stepId): continue",
+      "  await sleep(delayMs) unless burst",
+      "  gas = await token.estimateGas.transfer(to, amount)",
+      "  fee = gasPrice * (1 + rnd(-jitter,+jitter))",
+      "  tx = await token.transfer(to, amount, {gasPrice: fee})",
+      "  rcpt = await tx.wait()",
+      "  log receipt; mark confirmed"
+    ]
+  },
+  "testing": {
+    "unit": [
+      "Dirichlet sampler determinism with seed",
+      "Clamp respects min/max & reserve",
+      "Address derivation path variations"
+    ],
+    "integration": [
+      "Dry-run end-to-end with fake amounts",
+      "Execute small plan (2 intermediates, 5 finals) on test subset"
+    ],
+    "e2e_checks": [
+      "Sum(finals)+reserve <= sourceBalance",
+      "No recipient exceeds MAX_PCT of total",
+      "Deterministic plan with --seed"
+    ]
+  },
+  "acceptance_criteria": [
+    "All CLI commands function on BSC mainnet",
+    "dry-run produces deterministic plan with --seed",
+    "execute completes two-hop fan-out of sample amount; receipts saved",
+    "Docs include screenshots and risk/limitations section",
+    "Example artifacts exist in ./out/"
+  },
+  "risk_limitations": [
+    "Analytics can still cluster HD-sibling wallets.",
+    "Two-hop + randomness reduces salience, not identity.",
+    "Gas spikes may cause retry/skip behavior."
+  },
+  "security_notes": [
+    "Never print mnemonic/private keys.",
+    "Store plan/receipts locally; do not upload.",
+    "Gas reserve enforced to avoid exact-drain signature."
+  ],
+  "runbook": {
+    "setup": [
+      "cp .env.example .env and fill RPC_URL & MNEMONIC",
+      "npm i && npm run build"
+    ],
+    "derive": "tok-fanout derive --count 40 --start 0 --out ./out",
+    "plan": "tok-fanout plan --total 12345.678 --final-count 40 --intermediates 4 --hopC 0.1 --seed tok42 --out ./out",
+    "dry_run": "tok-fanout dry-run --out ./out",
+    "execute": "tok-fanout execute --plan ./out/plan.json --gas-multiplier 1.0",
+    "fund": "tok-fanout fund-bnb --per 0.003 --to-index-range 1..40 --from-index 0"
+  },
+  "scaffold_files": {
+    ".env.example": [
+      "RPC_URL=https://bsc-dataseed.binance.org",
+      "MNEMONIC=\"replace with your 12/24 words\"",
+      "TOKEN_ADDRESS=0xb20c3c3f44b2af0ee93ab5ebddb32acca0fe04a2",
+      "HD_PATH=m/44'/60'/0'/0/",
+      "DERIVE_START=0",
+      "DERIVE_COUNT=60",
+      "INTERMEDIATES=4",
+      "FINAL_COUNT=40",
+      "HOPC_PROB=0.10",
+      "MIN_PCT=0.005",
+      "MAX_PCT=0.03",
+      "RESERVE_PCT=0.005",
+      "MIN_DELAY_SEC=30",
+      "MAX_DELAY_SEC=300",
+      "GAS_PRICE_JITTER_PCT=0.15"
+    ],
+    "scripts": {
+      "build": "tsc -p tsconfig.json",
+      "lint": "eslint .",
+      "start": "node dist/cli.js"
+    }
+  },
+  "style_guidelines": [
+    "Small pure functions; deterministic planning under --seed",
+    "Never block the event loop: use await/sleep for delays",
+    "Pino JSON logs; human summary to console",
+    "Zod errors are readable; include hint to .env.example"
+  ]
+}

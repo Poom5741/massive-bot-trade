@@ -1,0 +1,157 @@
+{
+  "name": "TOK_Anvil_Local_TestSuite",
+  "intent": "Use Foundry + Anvil to simulate, deploy, and test all $TOK functionality locally without testnet RPC.",
+  "environment": {
+    "chain": "Anvil (local EVM)",
+    "network_id": 31337,
+    "rpc_url": "http://127.0.0.1:8545",
+    "currency": "BNB (simulated)",
+    "token_under_test": "0xb20c3c3f44b2af0ee93ab5ebddb32acca0fe04a2"
+  },
+  "tooling": {
+    "framework": "Foundry",
+    "anvil": ">=v0.3.0",
+    "forge": ">=v0.3.0",
+    "language": "Solidity ^0.8.20",
+    "testing_libs": ["forge-std/Test.sol"]
+  },
+  "setup": {
+    "steps": [
+      "Install Foundry via curl -L https://foundry.paradigm.xyz | bash",
+      "Run foundryup to ensure latest version",
+      "Run `anvil --fork-url https://bsc-dataseed.binance.org --fork-block-number 41000000` (optional fork mode)",
+      "Create new project: forge init tok-fanout-tests",
+      "Place contracts in src/ and test files in test/",
+      "Add ERC20 mock contract for local testing if needed"
+    ]
+  },
+  "contracts": {
+    "deploy_targets": [
+      "src/TokDistributor.sol",
+      "src/ERC20Mock.sol"
+    ],
+    "deployment_mode": "local_only",
+    "deployer": "privateKey(0x... from anvil account #0)",
+    "pre_fund": "1000000000000000000000 (1,000 TOK)"
+  },
+  "test_categories": [
+    {
+      "id": "T1_unit",
+      "name": "Unit tests",
+      "description": "Basic function correctness and reverts.",
+      "examples": [
+        {
+          "name": "test_Distribute_SingleHop",
+          "given": "owner has sufficient TOK balance",
+          "when": "owner calls distribute() to Alice",
+          "then": "Alice receives correct TOK and owner balance reduces."
+        },
+        {
+          "name": "test_Revert_NotOwner",
+          "given": "non-owner address calls distribute()",
+          "then": "should revert with 'Not owner'"
+        }
+      ]
+    },
+    {
+      "id": "T2_integration",
+      "name": "Two-hop fan-out",
+      "description": "Simulate multi-wallet distribution.",
+      "examples": [
+        {
+          "name": "test_FanOut_TwoHop",
+          "scenario": "Source → 3 intermediates → 15 final wallets",
+          "checkpoints": [
+            "Total distributed TOK ≈ planned total ± reserve",
+            "Each hop emits expected Transfer events",
+            "No recipient exceeds MAX_PCT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T3_gas_report",
+      "name": "Gas profiling",
+      "description": "Measure gas usage for core functions.",
+      "commands": [
+        "forge test --gas-report"
+      ]
+    },
+    {
+      "id": "T4_fork_simulation",
+      "name": "Forked state realism",
+      "description": "Optional: simulate $TOK behavior on live BSC chain without broadcasting.",
+      "rpc": "https://bsc-dataseed.binance.org",
+      "commands": [
+        "forge test --fork-url https://bsc-dataseed.binance.org --fork-block-number 41000000"
+      ]
+    }
+  ],
+  "mock_data": {
+    "accounts": [
+      {"label": "owner", "address": "0xA11CE", "balance": "100 ether"},
+      {"label": "alice", "address": "0xB0B", "balance": "0"},
+      {"label": "intermediate1", "address": "0xC01", "balance": "0"}
+    ],
+    "token_initial_supply": "1000000e18",
+    "distribution_plan": {
+      "intermediates": 3,
+      "finals": 15,
+      "reserve_pct": 0.005,
+      "min_pct": 0.005,
+      "max_pct": 0.03
+    }
+  },
+  "forge_commands": {
+    "compile": "forge build",
+    "test": "forge test -vvv",
+    "gas_report": "forge test --gas-report",
+    "coverage": "forge coverage --report lcov",
+    "script_dry_run": "forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --dry-run"
+  },
+  "example_test_code": {
+    "TokFanoutTest.sol": [
+      "// SPDX-License-Identifier: MIT",
+      "pragma solidity ^0.8.20;",
+      "import \"forge-std/Test.sol\";",
+      "import \"../src/TokDistributor.sol\";",
+      "contract TokFanoutTest is Test {",
+      "    TokDistributor dist;",
+      "    address owner = vm.addr(1);",
+      "    address alice = vm.addr(2);",
+      "    function setUp() public {",
+      "        vm.deal(owner, 10 ether);",
+      "        dist = new TokDistributor();",
+      "        vm.startPrank(owner);",
+      "        dist.mint(owner, 1000 ether);",
+      "        vm.stopPrank();",
+      "    }",
+      "    function test_Distribute() public {",
+      "        vm.startPrank(owner);",
+      "        dist.distribute(alice, 5 ether);",
+      "        vm.stopPrank();",
+      "        assertEq(dist.balanceOf(alice), 5 ether);",
+      "    }",
+      "}"
+    ]
+  },
+  "validation": {
+    "expected_outputs": [
+      "✅ forge test passes all tests with 0 failed",
+      "✅ forge test --gas-report outputs readable table",
+      "✅ forge script dry-run shows deployment transactions but no broadcast",
+      "✅ forge test --fork-url (optional) confirms compatibility with live chain ABI"
+    ]
+  },
+  "cleanup": {
+    "commands": [
+      "pkill anvil || true",
+      "rm -rf cache out broadcast"
+    ]
+  },
+  "next_steps": [
+    "Integrate these tests into CI/CD pipeline (GitHub Actions or GitLab)",
+    "Use `forge fmt` to format code on commit",
+    "Add invariants and fuzz tests for deeper logic coverage"
+  ]
+}
